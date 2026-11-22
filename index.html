@@ -812,7 +812,17 @@ svg.leaflet-image-layer.leaflet-interactive path {
     </section>
 
     <section class="card">
-      <h2><span class="step">3</span>Blasthole icon &amp; labels</h2>
+      <h2><span class="step">3</span>Drone image (optional)</h2>
+      <label class="chk"><input type="checkbox" id="useDrone" checked> Include drone image in the output KMZ</label>
+      <div class="drop" id="dropD"><div class="fn" id="fnD">Drop drone image KMZ here or click to browse</div><small>KMZ made from the GeoTIFF orthophoto (JPEG/PNG inside), up to ~30 MB</small></div>
+      <input type="file" id="fileD" accept=".kmz,.kml" hidden>
+      <div class="info" id="droneSaved"></div>
+      <label class="l">Preview opacity (map only — output keeps the original)</label>
+      <div class="sl"><input type="range" id="dop" min="0" max="1" step="0.05" value="1"><span id="dopv" style="width:40px">100%</span></div>
+    </section>
+
+    <section class="card">
+      <h2><span class="step">4</span>Blasthole icon &amp; labels</h2>
       <div class="icons" id="icons"></div>
       <div class="row2" style="margin-top:4px">
         <div><label class="l">Icon size</label><div class="sl"><input type="range" id="isz" min="0.3" max="2" step="0.1" value="1"><span id="iszv">1.0</span></div></div>
@@ -821,7 +831,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     </section>
 
     <section class="card">
-      <h2><span class="step">4</span>Output</h2>
+      <h2><span class="step">5</span>Output</h2>
       <div class="row2">
         <div><label class="l" style="margin-top:0">Date</label><input type="date" id="date"></div>
         <div><label class="l" style="margin-top:0">Format</label>
@@ -851,8 +861,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <button class="btn sec" id="fitAll" style="margin-top:10px">Zoom to all layers</button>
     </section>
     <section class="card info" style="font-size:12px">
-      Points, lines and polygons are shown with their KML colours. Click a feature for its details.
-      Ground overlays (images) and network links are not displayed.
+      Points, lines, polygons and image overlays (e.g. drone orthophotos, including tiled KMZs) are shown with their KML colours. Click a feature for its details.
+      Web-hosted network links and GeoTIFF images inside a KMZ are not displayed.
     </section>
   </div>
 </aside>
@@ -1023,6 +1033,7 @@ var BH = (function () {
     var ns = { "": "http://www.opengis.net/kml/2.2", gx: "http://www.google.com/kml/ext/2.2",
                kml: "http://www.opengis.net/kml/2.2", atom: "http://www.w3.org/2005/Atom" };
     if (base) for (var p in base.ns) if (!(p in ns)) ns[p] = base.ns[p];
+    if (opts.drone) for (var q in opts.drone.ns) if (!(q in ns)) ns[q] = opts.drone.ns[q];
     var nsAttr = Object.keys(ns).map(function (p) {
       return p === "" ? 'xmlns="' + esc(ns[p]) + '"' : "xmlns:" + p + '="' + esc(ns[p]) + '"';
     }).join(" ");
@@ -1054,6 +1065,11 @@ var BH = (function () {
       if (!/^\s*<(Document|Folder)\b/.test(inner)) inner = "<Document>\n<name>Base String</name>\n" + inner + "\n</Document>";
       o.push(inner);
     }
+    if (opts.drone) {
+      var di = opts.drone.inner;
+      if (!/^\s*<(Document|Folder)\b/.test(di)) di = "<Document>\n<name>Drone image</name>\n" + di + "\n</Document>";
+      o.push(di);
+    }
     o.push("</Folder>", "</kml>");
     return o.join("\n");
   }
@@ -1066,7 +1082,7 @@ var BH = (function () {
   /* bytes: Uint8Array of .kml or .kmz -> {text, extras:{name:Uint8Array}} */
   function loadBase(bytes, JSZipLib) {
     var isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
-    if (!isZip) return Promise.resolve({ text: decode(bytes), extras: {} });
+    if (!isZip) return Promise.resolve({ text: decode(bytes), extras: {}, main: "doc.kml" });
     return JSZipLib.loadAsync(bytes).then(function (z) {
       var names = Object.keys(z.files).filter(function (n) { return !z.files[n].dir; });
       var kmls = names.filter(function (n) { return /\.kml$/i.test(n); });
@@ -1079,7 +1095,7 @@ var BH = (function () {
       names.forEach(function (n) {
         if (n !== main) jobs.push(z.file(n).async("uint8array").then(function (u) { extras[n] = u; }));
       });
-      return Promise.all(jobs).then(function () { return { text: text, extras: extras }; });
+      return Promise.all(jobs).then(function () { return { text: text, extras: extras, main: main }; });
     });
   }
 
@@ -1163,11 +1179,20 @@ var BH = (function () {
     return { points: pts, skipped: skipped, holeOnly: holeOnly, headerRow: f.headerRow, cols: c };
   }
 
+
+  /* Prefix every relative <href> (image or linked .kml) so a KMZ's files can live in a sub-folder of another KMZ */
+  function prefixHrefs(inner, prefix) {
+    return inner.replace(/<href>\s*([^<]*?)\s*<\/href>/g, function (m, h) {
+      if (!h || /^[a-z][a-z0-9+.\-]*:/i.test(h) || h.charAt(0) === "/" || h.charAt(0) === "#") return m;
+      return "<href>" + prefix + h.replace(/^\.\//, "") + "</href>";
+    });
+  }
+
   function counts(points) {
     var c = {}; points.forEach(function (p) { var s = classify(p[0]); c[s] = (c[s] || 0) + 1; }); return c;
   }
 
-  return { latLonToUtm: latLonToUtm, findRawColumns: findRawColumns, readRawPoints: readRawPoints, makeId: makeId, matType: matType, xround: xround, ICONS: ICONS, CATEGORIES: CATEGORIES, GREY: GREY, classify: classify, utmToLatLon: utmToLatLon, colIdx: colIdx,
+  return { prefixHrefs: prefixHrefs, latLonToUtm: latLonToUtm, findRawColumns: findRawColumns, readRawPoints: readRawPoints, makeId: makeId, matType: matType, xround: xround, ICONS: ICONS, CATEGORIES: CATEGORIES, GREY: GREY, classify: classify, utmToLatLon: utmToLatLon, colIdx: colIdx,
            readPoints: readPoints, splitKml: splitKml, buildKml: buildKml, loadBase: loadBase, counts: counts };
 })();
 if (typeof module !== "undefined") module.exports = BH;
@@ -1243,7 +1268,88 @@ if (typeof module !== "undefined") module.exports = BH;
   function parseKmlText(text) {
     var dom = new DOMParser().parseFromString(text, "text/xml");
     if (dom.getElementsByTagName("parsererror").length) throw new Error("KML could not be parsed (invalid XML).");
+    var go = dom.getElementsByTagName("GroundOverlay");
+    for (var i = go.length - 1; i >= 0; i--) go[i].parentNode.removeChild(go[i]);
     return geojsonToFeatures(toGeoJSON.kml(dom));
+  }
+
+  /* ---------- image overlays (drone orthophotos, scanned maps) ----------
+     Reads every GroundOverlay in the KMZ, following NetworkLinks to other .kml files inside it
+     (GDAL / Global Mapper tiled "super-overlays"). depth = link level, used to pick the right detail. */
+  var MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" };
+  function normPath(p) {
+    var out = []; p.split("/").forEach(function (s) { if (s === "" || s === ".") return; if (s === "..") out.pop(); else out.push(s); });
+    return out.join("/");
+  }
+  function kids(el, name) { var r = []; for (var c = el.firstElementChild; c; c = c.nextElementSibling) if (c.localName === name || c.nodeName === name) r.push(c); return r; }
+  function child(el, name) { return kids(el, name)[0] || null; }
+  function txt(el, name) { var c = el && child(el, name); return c ? c.textContent.trim() : ""; }
+  function collectOverlays(kml, path, files, depth, acc, seen) {
+    seen[path] = true;
+    var dom = new DOMParser().parseFromString(kml, "text/xml");
+    if (dom.getElementsByTagName("parsererror").length) return;
+    var dir = path.indexOf("/") >= 0 ? path.slice(0, path.lastIndexOf("/") + 1) : "";
+    var gos = dom.getElementsByTagName("GroundOverlay");
+    for (var i = 0; i < gos.length; i++) {
+      var g = gos[i], icon = child(g, "Icon"), href = txt(icon, "href");
+      if (!href) continue;
+      if (/^[a-z][a-z0-9+.\-]*:/i.test(href)) { acc.remote++; continue; }
+      var p = normPath(dir + href), ext = (p.split(".").pop() || "").toLowerCase();
+      if (!files[p]) { acc.missing++; continue; }
+      if (!MIME[ext]) { acc.unsupported[ext] = (acc.unsupported[ext] || 0) + 1; continue; }
+      var box = child(g, "LatLonBox"), n, s, e, w, rot = 0;
+      if (box) { n = +txt(box, "north"); s = +txt(box, "south"); e = +txt(box, "east"); w = +txt(box, "west"); rot = +txt(box, "rotation") || 0; }
+      else {
+        var quad = g.getElementsByTagName("gx:LatLonQuad")[0] || g.getElementsByTagName("LatLonQuad")[0];
+        if (!quad) continue;
+        var cs = txt(quad, "coordinates").split(/\s+/).map(function (t) { return t.split(",").map(Number); });
+        n = Math.max.apply(null, cs.map(function (c) { return c[1]; })); s = Math.min.apply(null, cs.map(function (c) { return c[1]; }));
+        e = Math.max.apply(null, cs.map(function (c) { return c[0]; })); w = Math.min.apply(null, cs.map(function (c) { return c[0]; }));
+        acc.quads++;
+      }
+      if (![n, s, e, w].every(isFinite)) continue;
+      var col = txt(g, "color"), alpha = col.length === 8 ? parseInt(col.slice(0, 2), 16) / 255 : 1;
+      var tl = P0(n, w), br = P0(s, e);
+      acc.list.push({ path: p, mime: MIME[ext], x0: tl[0], y0: tl[1], x1: br[0], y1: br[1], rot: rot, depth: depth,
+        order: +txt(g, "drawOrder") || 0, alpha: isFinite(alpha) ? alpha : 1, n: n, s: s, e: e, w: w, name: txt(g, "name") });
+    }
+    ["NetworkLink"].forEach(function () {
+      var nls = dom.getElementsByTagName("NetworkLink");
+      for (var j = 0; j < nls.length; j++) {
+        var link = child(nls[j], "Link") || child(nls[j], "Url"), h = txt(link, "href");
+        if (!h) continue;
+        if (/^[a-z][a-z0-9+.\-]*:/i.test(h)) { acc.remoteLinks++; continue; }
+        var lp = normPath(dir + h);
+        if (seen[lp] || !files[lp] || !/\.kml$/i.test(lp)) continue;
+        collectOverlays(new TextDecoder().decode(files[lp]), lp, files, depth + 1, acc, seen);
+      }
+    });
+  }
+  /* kmzData = result of BH.loadBase */
+  function readOverlays(kmzData) {
+    var files = Object.assign({}, kmzData.extras); var main = kmzData.main || "doc.kml";
+    var acc = { list: [], missing: 0, remote: 0, remoteLinks: 0, quads: 0, unsupported: {} };
+    collectOverlays(kmzData.text, main, files, 0, acc, {});
+    acc.list.forEach(function (r) { r.bytes = files[r.path]; });
+    acc.list.sort(function (a, b) { return a.depth - b.depth || a.order - b.order; });
+    var ds = {}; acc.list.forEach(function (r) { ds[r.depth] = 1; });
+    acc.depths = Object.keys(ds).map(Number).sort(function (a, b) { return a - b; });
+    return acc;
+  }
+  function overlayNote(acc) {
+    var bits = [];
+    if (acc.missing) bits.push(acc.missing + " image(s) missing from the KMZ");
+    if (acc.remote) bits.push(acc.remote + " web-hosted image(s) not loaded");
+    var u = Object.keys(acc.unsupported); if (u.length) bits.push(u.map(function (k) { return acc.unsupported[k] + " ." + k; }).join(", ") + " image(s) can't be shown in a browser (use JPEG/PNG)");
+    if (acc.quads) bits.push("skewed (LatLonQuad) overlays shown as rectangles");
+    return bits.join("; ");
+  }
+  function freeRasters(grp) { (grp.rasters || []).forEach(function (r) { if (r.url) URL.revokeObjectURL(r.url); r.img = null; r.url = null; }); }
+  function rasterBounds(rs) {
+    if (!rs || !rs.length) return null;
+    var n = -90, s = 90, e = -180, w = 180;
+    rs.forEach(function (r) { n = Math.max(n, r.n); s = Math.min(s, r.s); e = Math.max(e, r.e); w = Math.min(w, r.w); });
+    return L.latLngBounds([s, w], [n, e]);
   }
   function bboxOf(features) {
     var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -1379,6 +1485,38 @@ if (typeof module !== "undefined") module.exports = BH;
       L.DomUtil.setTransform(this._c, tl, scale);
     },
     redraw: function () { if (this._map) this._update(); },
+    _soon: function () { var s = this; if (s._raf) return; s._raf = requestAnimationFrame(function () { s._raf = 0; s.redraw(); }); },
+    _rasters: function (g, grp, k, ox, oy, W, H) {
+      var self = this, rs = grp.rasters, depths = grp.rasterDepths || [0];
+      // pick detail level: coarsest level whose image pixels are at least as fine as screen pixels
+      var pick = depths[depths.length - 1];
+      if (depths.length > 1) {
+        for (var di = 0; di < depths.length; di++) {
+          var d = depths[di], sum = 0, cnt = 0;
+          rs.forEach(function (r) { if (r.depth === d) { sum += (r.x1 - r.x0) / (r.img && r.img.naturalWidth ? r.img.naturalWidth : 256); cnt++; } });
+          if (cnt && (sum / cnt) * k <= 1.6) { pick = d; break; }
+        }
+      }
+      var op = grp.rasterOpacity == null ? 1 : grp.rasterOpacity;
+      g.save(); g.imageSmoothingQuality = "high";
+      rs.forEach(function (r) {
+        if (r.depth > pick) return;
+        var x0 = r.x0 * k - ox, x1 = r.x1 * k - ox, y0 = r.y0 * k - oy, y1 = r.y1 * k - oy, w = x1 - x0, h = y1 - y0;
+        var m = r.rot ? Math.max(w, h) : 0;
+        if (x1 + m < 0 || y1 + m < 0 || x0 - m > W || y0 - m > H) return;
+        if (!r.img) {
+          if (r.depth !== pick && depths.length > 1) return;          // coarser levels only as backdrop once loaded
+          r.url = URL.createObjectURL(new Blob([r.bytes], { type: r.mime }));
+          r.img = new Image(); r.img.onload = function () { self._soon(); }; r.img.onerror = function () { r.bad = true; };
+          r.img.src = r.url; return;
+        }
+        if (!r.img.complete || r.bad || !r.img.naturalWidth) return;
+        g.globalAlpha = op * r.alpha;
+        if (r.rot) { g.save(); g.translate(x0 + w / 2, y0 + h / 2); g.rotate(-r.rot * Math.PI / 180); g.drawImage(r.img, -w / 2, -h / 2, w, h); g.restore(); }
+        else g.drawImage(r.img, x0, y0, w, h);
+      });
+      g.restore();
+    },
     _update: function () {
       var m = this._map; if (!m) return;
       var p = this.options.padding, size = m.getSize(), min = m.containerPointToLayerPoint(size.multiplyBy(-p)).round();
@@ -1390,6 +1528,8 @@ if (typeof module !== "undefined") module.exports = BH;
       var k = Math.pow(2, this._zoom), po = m.getPixelOrigin(), ox = po.x + min.x, oy = po.y + min.y;
       this._k = k; this._ox = ox; this._oy = oy;
       var gs = this.groups.filter(function (x) { return x.visible; });
+      var self = this;
+      gs.forEach(function (grp) { if (grp.rasters && grp.rasters.length) self._rasters(g, grp, k, ox, oy, W, H); });
       var pts = [];
       // lines & polygons first
       gs.forEach(function (grp) {
@@ -1488,7 +1628,8 @@ if (typeof module !== "undefined") module.exports = BH;
   map.on("mousemove", function (e) { map.getContainer().style.cursor = layer.hit(e.containerPoint) ? "pointer" : ""; });
 
   /* ------------------------------------------------------------------ tabs & groups */
-  var gen = { pts: { features: [], visible: true, name: "Blastholes" }, base: { features: [], visible: true, name: "Base string" } };
+  var gen = { pts: { features: [], visible: true, name: "Blastholes" }, base: { features: [], visible: true, name: "Base string" },
+              drone: { features: [], rasters: [], visible: true, name: "Drone image", rasterOpacity: 1 } };
   var viewer = [];
   var tab = "gen";
   function setTab(t) {
@@ -1501,15 +1642,21 @@ if (typeof module !== "undefined") module.exports = BH;
   $("tabGen").onclick = function () { setTab("gen"); };
   $("tabView").onclick = function () { setTab("view"); };
   function refreshGroups() {
-    layer.groups = tab === "gen" ? [gen.base, gen.pts] : viewer.slice();
+    layer.groups = tab === "gen" ? [gen.drone, gen.base, gen.pts] : viewer.slice();
     gen.base.visible = $("useBase").checked;
+    gen.drone.visible = $("useDrone").checked;
     layer.redraw();
   }
   var fitted = { gen: false, view: false };
   function fitData(onlyFirst) {
     if (onlyFirst && fitted[tab]) return;
-    var fs = []; layer.groups.forEach(function (g) { if (g.visible) fs = fs.concat(tab === "gen" && g === gen.base && gen.pts.features.length ? [] : g.features); });
-    var b = bboxOf(fs); if (!b) return;
+    var fs = [], rb = null; layer.groups.forEach(function (g) {
+      if (!g.visible) return;
+      if (tab === "gen" && (g === gen.base || g === gen.drone) && gen.pts.features.length) return;
+      fs = fs.concat(g.features);
+      var r = rasterBounds(g.rasters); if (r) rb = rb ? rb.extend(r) : r;
+    });
+    var b = bboxOf(fs); if (rb) b = b ? b.extend(rb) : rb; if (!b) return;
     fitted[tab] = true; map.fitBounds(b.pad(0.08), { maxZoom: 18 });
   }
 
@@ -1628,16 +1775,22 @@ if (typeof module !== "undefined") module.exports = BH;
       });
     });
   }
-  function showSaved(name, when) {
-    var el = $("baseSaved");
+  function showSaved(name, when, slot) {
+    slot = slot || "base";
+    var el = $(slot === "base" ? "baseSaved" : "droneSaved");
     if (!name) { el.innerHTML = ""; return; }
     el.innerHTML = "Remembered for next time" + (when ? " (saved " + new Date(when).toLocaleDateString() + ")" : "") +
-      ' · <a href="#" id="forgetBase">Forget</a>';
-    $("forgetBase").onclick = function (e) {
-      e.preventDefault(); kv("del", "base");
-      state.base = null; gen.base.features = []; state.bname = "";
-      $("fnB").textContent = "Drop KML/KMZ here or click to browse"; showSaved(null); refreshGroups();
-      log("Base string forgotten");
+      ' · <a href="#">Forget</a>';
+    el.querySelector("a").onclick = function (e) {
+      e.preventDefault(); kv("del", slot);
+      if (slot === "base") {
+        state.base = null; gen.base.features = []; state.bname = "";
+        $("fnB").textContent = "Drop KML/KMZ here or click to browse"; log("Base string forgotten");
+      } else {
+        freeRasters(gen.drone); state.drone = null; gen.drone.rasters = []; gen.drone.features = [];
+        $("fnD").textContent = "Drop drone image KMZ here or click to browse"; log("Drone image forgotten");
+      }
+      showSaved(null, 0, slot); refreshGroups();
     };
   }
   function loadBaseBytes(name, u, saved) {
@@ -1668,16 +1821,65 @@ if (typeof module !== "undefined") module.exports = BH;
     if (rec && rec.bytes && !state.base) return loadBaseBytes(rec.name, rec.bytes instanceof Uint8Array ? rec.bytes : new Uint8Array(rec.bytes), rec);
   }).catch(function () {});
 
+  /* ---------- drone image (optional) ---------- */
+  function mb(n) { return (n / 1048576).toFixed(1) + " MB"; }
+  function loadDroneBytes(name, u, saved) {
+    $("fnD").textContent = name + " — reading " + mb(u.length) + "…";
+    return BH.loadBase(u, JSZip).then(function (k) {
+      var acc = readOverlays(k);
+      if (!acc.list.length) throw new Error("No displayable image overlay found in " + name + (overlayNote(acc) ? " (" + overlayNote(acc) + ")" : ""));
+      freeRasters(gen.drone);
+      var split = BH.splitKml(k.text);
+      var mdir = (k.main || "").indexOf("/") >= 0 ? k.main.slice(0, k.main.lastIndexOf("/") + 1) : "";   // main KML may sit in a sub-folder
+      state.drone = { split: { ns: split.ns, inner: BH.prefixHrefs(split.inner, "drone/" + mdir) }, extras: k.extras, size: u.length };
+      state.dname = name;
+      gen.drone.rasters = acc.list; gen.drone.rasterDepths = acc.depths;
+      $("fnD").textContent = name + " (" + mb(u.length) + ")";
+      var note = overlayNote(acc);
+      log((saved ? "Drone image restored from last session: " : "Drone image loaded: ") + name + " — " + acc.list.length + " image tile(s)" +
+        (acc.depths.length > 1 ? " in " + acc.depths.length + " detail levels" : "") + (note ? "; " + note : ""), "ok");
+      if (!saved) {
+        var when = Date.now();
+        kv("put", "drone", { name: name, bytes: u, saved: when }).then(function () { showSaved(name, when, "drone"); })
+          .catch(function () { showSaved(null, 0, "drone"); log("Note: browser storage full or unavailable — drone image won't be remembered"); });
+      } else showSaved(name, saved.saved, "drone");
+      refreshGroups();
+      if (!gen.pts.features.length) { var rb = rasterBounds(gen.drone.rasters); if (rb) map.fitBounds(rb.pad(0.05)); }
+    });
+  }
+  function loadDroneFile(f) {
+    if (!/\.(kmz|kml)$/i.test(f.name)) { log("✘ Drone image must be a KMZ (" + f.name + ")", "err"); return; }
+    readBuf(f).then(function (u) { $("useDrone").checked = true; saveFlag("useDrone"); return loadDroneBytes(f.name, u, null); })
+      .catch(function (e) { $("fnD").textContent = "Could not read drone file"; log("✘ " + e.message, "err"); refreshGroups(); });
+  }
+  wireDrop("dropD", "fileD", function (fs) { loadDroneFile(fs[0]); });
+  function saveFlag(id) { try { localStorage.setItem("bh2kmz." + id, $(id).checked ? "1" : "0"); } catch (e) {} }
+  try { if (localStorage.getItem("bh2kmz.useDrone") === "0") $("useDrone").checked = false; } catch (e) {}
+  $("useDrone").addEventListener("change", function () { saveFlag("useDrone"); refreshGroups(); });
+  $("dop").addEventListener("input", function () { $("dopv").textContent = Math.round($("dop").value * 100) + "%"; gen.drone.rasterOpacity = +$("dop").value; layer.redraw(); });
+  kv("get", "drone").then(function (rec) {
+    if (rec && rec.bytes && !state.drone) return loadDroneBytes(rec.name, rec.bytes instanceof Uint8Array ? rec.bytes : new Uint8Array(rec.bytes), rec);
+  }).catch(function (e) { if (e && e.message) log("✘ " + e.message, "err"); });
+
   $("go").addEventListener("click", function () {
     if (!dateStr()) { log("✘ Choose a date", "err"); return; }
     var useBase = $("useBase").checked && state.base;
     if ($("useBase").checked && !state.base) log("Note: 'Include base string' is ticked but no base file loaded — exporting blastholes only");
-    var name = outName(), kml = BH.buildKml(state.points, name, useBase ? state.base.split : null, { icon: iconKey(), scale: +$("isz").value, labelScale: +$("lsz").value });
+    var useDrone = $("useDrone").checked && state.drone;
+    if ($("useDrone").checked && !state.drone) log("Note: 'Include drone image' is ticked but no drone KMZ loaded — exporting without it");
+    if (useDrone && fmt() === "kml") { log("Note: a drone image needs KMZ format (images travel inside the KMZ) — switched to KMZ"); document.querySelector("input[name=fmt][value=kmz]").checked = true; refreshName(); }
+    var name = outName(), kml = BH.buildKml(state.points, name, useBase ? state.base.split : null,
+      { icon: iconKey(), scale: +$("isz").value, labelScale: +$("lsz").value, drone: useDrone ? state.drone.split : null });
     $("go").disabled = true;
     var p;
     if (fmt() === "kmz") {
       var z = new JSZip(); z.file("doc.kml", kml);
       if (useBase) for (var n in state.base.extras) z.file(n, state.base.extras[n]);
+      if (useDrone) for (var dn in state.drone.extras) {
+        var isImg = /\.(jpe?g|png|gif|webp|tiff?)$/i.test(dn);           // images are already compressed: store as-is
+        z.file("drone/" + dn, state.drone.extras[dn], isImg ? { compression: "STORE" } : {});
+      }
+      if (useDrone) log("Packing drone image into the KMZ (" + mb(state.drone.size) + ")…");
       p = z.generateAsync({ type: "blob", compression: "DEFLATE", mimeType: "application/vnd.google-earth.kmz" });
     } else {
       if (useBase && Object.keys(state.base.extras).length) log("Note: images inside the base KMZ are not carried into a .kml — use KMZ to keep them");
@@ -1687,7 +1889,8 @@ if (typeof module !== "undefined") module.exports = BH;
       var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name + "." + fmt();
       document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
       state.lastBlob = blob; state.lastName = a.download; $("toViewer").disabled = false;
-      log("✔ " + a.download + " — " + state.points.length + " blastholes" + (useBase ? " + base string (" + state.bname + ")" : "") + " (" + (blob.size / 1024).toFixed(0) + " KB)", "ok");
+      log("✔ " + a.download + " — " + state.points.length + " blastholes" + (useBase ? " + base string (" + state.bname + ")" : "") +
+        (useDrone ? " + drone image (" + state.dname + ")" : "") + " (" + (blob.size > 1048576 ? mb(blob.size) : (blob.size / 1024).toFixed(0) + " KB") + ")", "ok");
     }).catch(function (e) { log("✘ " + e.message, "err"); }).then(function () { $("go").disabled = false; });
   });
   $("toViewer").addEventListener("click", function () {
@@ -1701,11 +1904,13 @@ if (typeof module !== "undefined") module.exports = BH;
     files.forEach(function (f) {
       if (!/\.(kml|kmz)$/i.test(f.name)) { alert(f.name + " is not a KML/KMZ file."); return; }
       readBuf(f).then(function (u) { return BH.loadBase(u, JSZip); }).then(function (b) {
-        var fs = parseKmlText(b.text);
-        var grp = { id: ++lid, name: f.name, features: fs, visible: true, override: "", lineScale: 1 };
+        var fs = parseKmlText(b.text), acc = readOverlays(b);
+        var grp = { id: ++lid, name: f.name, features: fs, visible: true, override: "", lineScale: 1,
+                    rasters: acc.list, rasterDepths: acc.depths, rasterOpacity: 1, note: overlayNote(acc) };
         viewer.push(grp); renderLayerList();
         if (tab !== "view") setTab("view"); else refreshGroups();
-        var bb = bboxOf(fs); if (bb) { fitted.view = true; map.fitBounds(bb.pad(0.08), { maxZoom: 18 }); }
+        var bb = bboxOf(fs), rb = rasterBounds(acc.list); if (rb) bb = bb ? bb.extend(rb) : rb;
+        if (bb) { fitted.view = true; map.fitBounds(bb.pad(0.08), { maxZoom: 18 }); }
       }).catch(function (e) { alert("Could not open " + f.name + ": " + e.message); });
     });
   }
@@ -1719,18 +1924,22 @@ if (typeof module !== "undefined") module.exports = BH;
     viewer.forEach(function (g) {
       var c = countTypes(g.features), d = document.createElement("div"); d.className = "lyr";
       var bits = []; if (c.pt) bits.push(c.pt + " points"); if (c.ln) bits.push(c.ln + " lines"); if (c.pg) bits.push(c.pg + " polygons");
+      var nr = (g.rasters || []).length; if (nr) bits.push(nr + " image tile" + (nr > 1 ? "s" : ""));
       d.innerHTML = '<div class="t"><input type="checkbox"' + (g.visible ? " checked" : "") + '><span class="nm">' + esc(g.name) + "</span></div>" +
         '<div class="meta">' + (bits.join(" · ") || "no displayable features") + "</div>" +
         '<div class="acts"><button data-a="zoom">Zoom to</button>' +
         '<select title="Line colour"><option value="">Original colours</option><option value="#ffffff">White lines</option><option value="#ffff00">Yellow lines</option><option value="#00ffff">Cyan lines</option><option value="#ff3b3b">Red lines</option><option value="#000000">Black lines</option></select>' +
-        '<button data-a="up" title="Draw on top">▲</button><button data-a="del" title="Close">✕</button></div>';
+        '<button data-a="up" title="Draw on top">▲</button><button data-a="del" title="Close">✕</button></div>' +
+        (nr ? '<div class="acts" style="margin-top:6px"><span style="font-size:12px;color:#5f6b78">Image opacity</span><input type="range" min="0" max="1" step="0.05" value="' + g.rasterOpacity + '" style="flex:1"></div>' : "") +
+        (g.note ? '<div class="meta" style="color:#b45309">' + esc(g.note) + "</div>" : "");
       d.querySelector("input").onchange = function (e) { g.visible = e.target.checked; layer.redraw(); };
+      var rng = d.querySelector("input[type=range]"); if (rng) rng.oninput = function () { g.rasterOpacity = +rng.value; layer.redraw(); };
       var sel = d.querySelector("select"); sel.value = g.override; sel.onchange = function () { g.override = sel.value; layer.redraw(); };
       d.querySelectorAll("button").forEach(function (b) {
         b.onclick = function () {
           var a = b.dataset.a;
-          if (a === "zoom") { var bb = bboxOf(g.features); if (bb) map.fitBounds(bb.pad(0.08), { maxZoom: 18 }); }
-          if (a === "del") { viewer.splice(viewer.indexOf(g), 1); renderLayerList(); refreshGroups(); }
+          if (a === "zoom") { var bb = bboxOf(g.features), rb = rasterBounds(g.rasters); if (rb) bb = bb ? bb.extend(rb) : rb; if (bb) map.fitBounds(bb.pad(0.08), { maxZoom: 18 }); }
+          if (a === "del") { freeRasters(g); viewer.splice(viewer.indexOf(g), 1); renderLayerList(); refreshGroups(); }
           if (a === "up") { var i = viewer.indexOf(g); viewer.splice(i, 1); viewer.push(g); renderLayerList(); refreshGroups(); }
         };
       });
