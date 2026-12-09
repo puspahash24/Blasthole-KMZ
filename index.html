@@ -754,6 +754,23 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .pp td{padding:2px 6px 2px 0;vertical-align:top;border-top:1px solid #eef1f4}
   .pp td:first-child{color:#5f6b78;white-space:nowrap}
   .pp .desc{white-space:pre-wrap;margin:0 0 6px;max-height:140px;overflow:auto}
+  .pbar{display:flex;gap:6px;align-items:center}.pbar select{flex:1;font-weight:600}
+  .mini{border:1px solid var(--line);background:#fff;border-radius:5px;padding:5px 9px;cursor:pointer;font:12.5px inherit;font-family:inherit;color:var(--ink);white-space:nowrap}
+  .mini:hover{border-color:var(--acc);color:var(--acc)}
+  .pmenu{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.pmenu button{border:1px solid var(--line);background:#fafbfc;border-radius:5px;padding:4px 8px;cursor:pointer;font:12px inherit;font-family:inherit}
+  .pmenu button:hover{border-color:var(--acc);color:var(--acc)}
+  .cols{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center}
+  .cols label{font-size:12.5px;color:var(--mut);white-space:nowrap}.cols label b{color:var(--err);font-weight:600}
+  .cols select{padding:4px 6px;font-size:12.5px}.cols select.miss{border-color:#e7a19a;background:#fff6f5}
+  .toks{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+  .toks button{border:1px solid #c9d6e3;background:var(--acc2);color:var(--acc);border-radius:4px;padding:2px 7px;cursor:pointer;font:11.5px Consolas,monospace}
+  .preview{margin-top:6px;font:12px/1.5 Consolas,monospace;background:#f7f8fa;border:1px solid var(--line);border-radius:5px;padding:5px 8px;color:#1d2733;min-height:24px;word-break:break-all}
+  .preview .w{color:var(--err);font-family:"Segoe UI",Arial,sans-serif}
+  .rule{display:grid;grid-template-columns:30px 82px 1fr 42px 22px;gap:5px;align-items:center;margin-bottom:4px}
+  .rule input[type=color],.oth input{width:30px;height:26px;padding:0;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:pointer}
+  .rule input[type=text]{padding:4px 6px;font-size:12.5px}.rule .n{font-size:11.5px;color:var(--mut);text-align:right;font-variant-numeric:tabular-nums}
+  .rule button{border:0;background:none;color:var(--mut);cursor:pointer;font-size:14px;padding:0}.rule button:hover{color:var(--err)}
+  .rulebar{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}.oth{margin-left:auto;font-size:12px;color:var(--mut);display:flex;align-items:center;gap:5px}
   @media(max-width:900px){body{overflow:auto}.wrap{flex-direction:column}aside{width:auto;border-right:0}#map{min-height:70vh}}
 </style>
 </head>
@@ -765,7 +782,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     <button id="tabView">View KML / KMZ</button>
   </nav>
   <div class="hsp"></div>
-  <span class="hnote">UTM 45N · WGS 84 · files never leave your computer</span>
+  <span class="hnote"><span id="zoneNote">UTM 45N</span> · WGS 84 · files never leave your computer</span>
   <button id="install" title="Install as an app on this computer">⬇ Install app</button>
 </header>
 
@@ -773,38 +790,68 @@ svg.leaflet-image-layer.leaflet-interactive path {
 <aside>
   <!-- ================= GENERATE ================= -->
   <div class="panel on" id="pGen">
+    <section class="card prof">
+      <h2>Site profile</h2>
+      <div class="pbar"><select id="prof"></select>
+        <button class="mini" id="profNew" title="Save the current settings as a new profile">Save as…</button>
+        <button class="mini" id="profMore" title="More profile actions">⋯</button></div>
+      <div class="pmenu" id="profMenu" hidden>
+        <button id="profReset">Reset to built-in</button><button id="profDel">Delete profile</button>
+        <button id="profExp">Export (.json)</button><button id="profImp">Import (.json)</button>
+      </div>
+      <input type="file" id="profFile" accept=".json,application/json" hidden>
+      <div class="info" id="profInfo">Columns, hole ID format, colour code and UTM zone. Changes save automatically on this computer.</div>
+    </section>
+
     <section class="card">
       <h2><span class="step">1</span>Blasthole Excel</h2>
       <div class="drop" id="dropX"><div class="fn" id="fnX">Drop Excel here or click to browse</div><small>.xlsx / .xlsm — raw or processed</small></div>
       <input type="file" id="fileX" accept=".xlsx,.xlsm,.xlsb,.xls" hidden>
       <div class="row2">
         <div><label class="l">Sheet</label><select id="sheet" disabled><option>— select a file —</option></select></div>
-        <div><label class="l">ID source</label>
-          <select id="mode"><option value="auto">Auto</option><option value="raw">Build from raw assays</option><option value="cols">Existing ID column</option></select></div>
-      </div>
-      <div class="info" id="modeInfo"></div>
-      <details><summary>How the ID is built from raw data</summary>
-        <div><b>ID = Fe-SiO2-Al2O3-P_Type[P]</b> &nbsp;e.g. <code>67-0.9-1.1-0.03_HO</code><br>
-        Fe rounded to 0 dp, SiO2 &amp; Al2O3 to 1 dp, P to 2 dp. If Fe is blank or "nd", the ID is the hole number.<br>
-        <b>Type</b> (first match, on rounded values):<br>
-        1. Fe &lt; 45 and SiO2 ≤ 12 → <b>OB</b><br>2. 45 ≤ Fe &lt; 58 → <b>SG</b><br>3. SiO2 &gt; 12 → <b>BHJ</b><br>
-        4. Ore Type starts "HO" → <b>HO</b><br>5. Al2O3 &lt; 2.5 and Ore Type is "BD…", or its 1st letter ≠ B and 2nd letter ≠ D → <b>DR</b><br>
-        6. 2.5 ≤ Al2O3 &lt; 4.6 → <b>W1</b><br>7. otherwise → <b>W2</b><br>
-        <b>P flag</b>: raw P &gt; 0.19 and type ≠ OB → "P" appended (DRP, W1P, SGP, HOP, W2P, BHJP).</div></details>
-      <div id="colBox" style="display:none">
-        <label class="l">Columns (Z is always written as 0)</label>
-        <div class="row">
-          <div><input type="text" id="cx" value="AJ" title="X column"></div>
-          <div><input type="text" id="cy" value="AK" title="Y column"></div>
-          <div><input type="text" id="cid" value="AM" title="ID column"></div>
-          <div><input type="number" id="hdr" value="1" min="0" title="Header rows"></div>
-        </div>
-        <div class="row info" style="margin-top:2px"><span>X</span><span>Y</span><span>ID</span><span>Header rows</span></div>
+        <div><label class="l">Header row</label><input type="number" id="hdr" min="1" value="1" title="Row number holding the column names (found automatically)"></div>
       </div>
     </section>
 
     <section class="card">
-      <h2><span class="step">2</span>Base string (optional)</h2>
+      <h2><span class="step">2</span>Columns &amp; hole ID</h2>
+      <div class="cols" id="cols"><div class="empty" style="grid-column:1/-1;padding:6px">Load an Excel file to choose columns</div></div>
+      <div class="row2" style="margin-top:2px">
+        <div><label class="l">UTM zone (WGS 84, north)</label><input type="number" id="zone" min="1" max="60" value="45"></div>
+        <div><label class="l">ID source</label>
+          <select id="mode"><option value="auto">Auto</option><option value="build">Build from assays (format below)</option><option value="existing">Existing hole ID column</option></select></div>
+      </div>
+      <div id="tplBox">
+        <label class="l">Hole ID format</label>
+        <input type="text" id="tpl" spellcheck="false" style="font-family:Consolas,monospace">
+        <div class="toks" id="toks"></div>
+        <div class="preview" id="tplPrev"></div>
+      </div>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" id="extData"> Add assay values to each point (shown in Google Earth; read by ROM Quality Monitoring)</label>
+      <div class="info" id="modeInfo"></div>
+      <details><summary>How the hole ID format works</summary>
+        <div>Write the ID as text with codes in braces; each code is replaced per hole:<br>
+        <code>{Fe:0}</code> <code>{SiO2:1}</code> <code>{Al2O3:1}</code> <code>{P:2}</code> <code>{K2O:2}</code> — assay rounded to the number of decimals after the colon (Excel rounding).<br>
+        <code>{ORE}</code> — ore type column as written (e.g. HO, FO, HO+FO). <code>{HOLE}</code> — hole number.<br>
+        <code>{TYPE}</code> — material type from the Noamundi rules, with "P" added when P &gt; 0.19 (not OB). Rules on rounded values, first match:
+        Fe &lt; 45 and SiO2 ≤ 12 → OB · 45 ≤ Fe &lt; 58 → SG · SiO2 &gt; 12 → BHJ · Ore type HO → HO · Al2O3 &lt; 2.5 (ore type BD…, or 1st letter ≠ B and 2nd ≠ D) → DR · Al2O3 2.5–4.6 → W1 · otherwise W2.<br>
+        A blank assay counts as 0; text such as "nd" is written as nd. If Fe is blank or "nd", the ID is the hole number.<br>
+        Examples: Noamundi <code>{Fe:0}-{SiO2:1}-{Al2O3:1}-{P:2}_{TYPE}</code> · Khondbond <code>{Fe:0}-{SiO2:1}-{Al2O3:1}-{K2O:2}_{ORE}</code></div></details>
+    </section>
+
+    <section class="card">
+      <h2><span class="step">3</span>Colour code</h2>
+      <div class="info" style="margin:0 0 6px">Pin colour comes from the last part of the ID (after "_"). List the codes for each colour, comma separated; case does not matter. Mixed codes such as HO+FO take the colour of the first code unless listed.</div>
+      <div id="rules"></div>
+      <div class="rulebar">
+        <button class="mini" id="ruleAdd">+ Add colour</button>
+        <button class="mini" id="ruleFill" title="Add a colour for every code in the data that has none yet">+ Codes found in data</button>
+        <span class="oth">Other <input type="color" id="ruleOther" value="#808080"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span class="step">4</span>Base string (optional)</h2>
       <label class="chk"><input type="checkbox" id="useBase" checked> Include base string file</label>
       <div class="drop" id="dropB"><div class="fn" id="fnB">Drop KML/KMZ here or click to browse</div><small>e.g. nk-utm_face.kmz</small></div>
       <input type="file" id="fileB" accept=".kml,.kmz" hidden>
@@ -812,7 +859,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     </section>
 
     <section class="card">
-      <h2><span class="step">3</span>Drone image (optional)</h2>
+      <h2><span class="step">5</span>Drone image (optional)</h2>
       <label class="chk"><input type="checkbox" id="useDrone" checked> Include drone image in the output KMZ</label>
       <div class="drop" id="dropD"><div class="fn" id="fnD">Drop drone image KMZ here or click to browse</div><small>KMZ made from the GeoTIFF orthophoto (JPEG/PNG inside), up to ~30 MB</small></div>
       <input type="file" id="fileD" accept=".kmz,.kml" hidden>
@@ -822,7 +869,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     </section>
 
     <section class="card">
-      <h2><span class="step">4</span>Blasthole icon &amp; labels</h2>
+      <h2><span class="step">6</span>Blasthole icon &amp; labels</h2>
       <div class="icons" id="icons"></div>
       <div class="row2" style="margin-top:4px">
         <div><label class="l">Icon size</label><div class="sl"><input type="range" id="isz" min="0.3" max="2" step="0.1" value="1"><span id="iszv">1.0</span></div></div>
@@ -831,7 +878,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
     </section>
 
     <section class="card">
-      <h2><span class="step">5</span>Output</h2>
+      <h2><span class="step">7</span>Output</h2>
       <div class="row2">
         <div><label class="l" style="margin-top:0">Date</label><input type="date" id="date"></div>
         <div><label class="l" style="margin-top:0">Format</label>
@@ -930,18 +977,40 @@ var BH = (function () {
   /* original pushpin kept for the default so output matches the reference file */
   ICONS.pin[1] = G + "pushpin/pushpin.png";
 
-  var SUFFIX = {};
-  CATEGORIES.forEach(function (c) { c[2].forEach(function (s) { SUFFIX[s] = c[0]; }); });
-  var BY_LEN = Object.keys(SUFFIX).sort(function (a, b) { return b.length - a.length; });
+  var SUFFIX = {}, BY_LEN = [];
+  rebuildSuffix();
 
+  function rebuildSuffix() {
+    SUFFIX = {};
+    CATEGORIES.forEach(function (c) { c[2].forEach(function (s) { SUFFIX[String(s).trim().toUpperCase()] = c[0]; }); });
+    BY_LEN = Object.keys(SUFFIX).filter(Boolean).sort(function (a, b) { return b.length - a.length; });
+  }
   function classify(id) {
     var s = String(id == null ? "" : id).trim().toUpperCase();
     if (!s) return GREY[0];
-    var parts = s.split(/[_\s\-\/]+/);
-    var tok = parts[parts.length - 1];
+    var u = s.lastIndexOf("_"), tok, i;
+    if (u >= 0) tok = s.slice(u + 1).trim();
+    else { var parts = s.split(/[_\s\-\/]+/); tok = parts[parts.length - 1]; }
     if (SUFFIX[tok]) return SUFFIX[tok];
-    for (var i = 0; i < BY_LEN.length; i++) if (s.endsWith(BY_LEN[i])) return SUFFIX[BY_LEN[i]];
+    if (tok.indexOf("+") > 0) { var first = tok.split("+")[0].trim(); if (SUFFIX[first]) return SUFFIX[first]; }  // mixed ore e.g. HO+FO
+    var tail = u >= 0 ? tok : s;
+    for (i = 0; i < BY_LEN.length; i++) if (tail.endsWith(BY_LEN[i])) return SUFFIX[BY_LEN[i]];
     return GREY[0];
+  }
+  /* colour rules from a profile: [{name, color:"#rrggbb", keys:"DR, DRP"}], other:"#rrggbb" */
+  function cssToKml(css) { var h = String(css || "#808080").replace("#", ""); if (h.length === 3) h = h.replace(/./g, "$&$&"); return ("ff" + h.slice(4, 6) + h.slice(2, 4) + h.slice(0, 2)).toLowerCase(); }
+  function setColours(list, other) {
+    var used = {};
+    CATEGORIES.length = 0;
+    (list || []).forEach(function (r, i) {
+      var base = "style_" + (String(r.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || ("c" + (i + 1))), id = base, n = 2;
+      while (used[id] || id === "style_grey") id = base + "_" + (n++);
+      used[id] = 1;
+      var keys = String(r.keys || "").split(/[,;]+/).map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean);
+      CATEGORIES.push([id, cssToKml(r.color), keys, r.name || ("Colour " + (i + 1)), r.color]);
+    });
+    GREY[1] = cssToKml(other || "#808080"); GREY[4] = other || "#808080";
+    rebuildSuffix();
   }
 
   /* UTM -> WGS84 lat/lon (Krueger series) */
@@ -1049,12 +1118,18 @@ var BH = (function () {
       o.push("\t\t\t</LabelStyle>", "\t\t</Style>");
     });
     points.forEach(function (p) {
-      var ll = utmToLatLon(p[1], p[2], 45, true);
+      var ll = utmToLatLon(p[1], p[2], opts.zone || 45, true);
       o.push("\t\t<Placemark>", "\t\t\t<name>" + esc(p[0]) + "</name>", "\t\t\t<styleUrl>#" + classify(p[0]) + "</styleUrl>",
         "\t\t\t<ExtendedData>",
         '\t\t\t\t<Data name="X"><value>' + p[1].toFixed(1) + "</value></Data>",
         '\t\t\t\t<Data name="Y"><value>' + p[2].toFixed(1) + "</value></Data>",
-        '\t\t\t\t<Data name="Z"><value>0</value></Data>',
+        '\t\t\t\t<Data name="Z"><value>0</value></Data>');
+      if (opts.extData && p[3]) {
+        [["Fe", "fe"], ["SiO2", "si"], ["Al2O3", "al"], ["P", "p"], ["K2O", "k2o"], ["Ore Type", "ore"]].forEach(function (f) {
+          var val = p[3][f[1]]; if (val != null && String(val).trim() !== "") o.push('\t\t\t\t<Data name="' + f[0] + '"><value>' + esc(String(val).trim()) + "</value></Data>");
+        });
+      }
+      o.push(
         "\t\t\t</ExtendedData>",
         "\t\t\t<Point><coordinates>" + ll[1].toFixed(8) + "," + ll[0].toFixed(8) + ",0</coordinates></Point>",
         "\t\t</Placemark>");
@@ -1188,11 +1263,127 @@ var BH = (function () {
     });
   }
 
+
+  /* ===== Configurable reading: column mapping + ID template (site profiles) ===== */
+  var FIELDS = [
+    ["hole", "Hole No.", true], ["x", "X (Easting)", true], ["y", "Y (Northing)", true],
+    ["fe", "Fe"], ["si", "SiO2"], ["al", "Al2O3"], ["p", "P"], ["k2o", "K2O"], ["ore", "Ore type"], ["id", "Existing hole ID"]
+  ];
+  var SYN = {
+    hole: ["holeno", "hole", "holeid", "bhno", "bhid", "bh", "blastholeno", "blastholeid", "holenumber"],
+    x: ["x", "easting", "east", "xcoord", "xm"], y: ["y", "northing", "north", "ycoord", "ym"],
+    fe: ["fe", "tfe", "iron"], si: ["sio2", "silica"], al: ["al2o3", "alumina"], p: ["p", "phos", "phosphorus", "p2o5"],
+    k2o: ["k2o", "potash"], ore: ["oretype", "ore", "qc", "materialtype", "material", "lithology", "litho"], id: ["id", "bhlabel", "label"]
+  };
+  function normH(h) { return String(h == null ? "" : h).toLowerCase().replace(/[\s._\/\\\-%()\[\]:]+/g, ""); }
+  /* header row = the row (first 15) that matches the most known column names */
+  function detectHeader(rows) {
+    var best = -1, bestN = 0;
+    for (var r = 0; r < Math.min(rows.length, 15); r++) {
+      var row = rows[r] || [], n = 0, seen = {};
+      for (var c = 0; c < row.length; c++) { var h = normH(row[c]); for (var k in SYN) if (!seen[k] && SYN[k].indexOf(h) >= 0) { seen[k] = 1; n++; } }
+      if (seen.x && seen.y && n > bestN) { bestN = n; best = r; }
+    }
+    return best;
+  }
+  /* field -> column index. prefer = {field: normalised header text} remembered by the profile */
+  function autoMap(header, prefer) {
+    var map = {}, norms = (header || []).map(normH);
+    FIELDS.forEach(function (f) {
+      var k = f[0], want = prefer && prefer[k];
+      if (want === "-") return;                                   // user chose "not used"
+      if (want) { var i = norms.indexOf(want); if (i >= 0) { map[k] = i; return; } }
+      for (var c = 0; c < norms.length; c++) if (SYN[k].indexOf(norms[c]) >= 0) { map[k] = c; return; }
+    });
+    return map;
+  }
+  var TOKENS = { FE: ["fe", 0], SIO2: ["si", 1], AL2O3: ["al", 1], P: ["p", 2], K2O: ["k2o", 2] };
+  var TOKEN_RE = /\{\s*([A-Za-z0-9]+)\s*(?::\s*(\d)\s*)?\}/g;
+  /* fields a template needs */
+  function templateFields(tpl) {
+    var need = {}, m; TOKEN_RE.lastIndex = 0;
+    while ((m = TOKEN_RE.exec(tpl || ""))) {
+      var k = m[1].toUpperCase();
+      if (TOKENS[k]) need[TOKENS[k][0]] = 1;
+      else if (k === "ORE") need.ore = 1;
+      else if (k === "HOLE") need.hole = 1;
+      else if (k === "TYPE") { need.fe = need.si = need.al = need.p = 1; }
+      else need["?" + m[1]] = 1;
+    }
+    return need;
+  }
+  /* ID from a template, e.g. {Fe:0}-{SiO2:1}-{Al2O3:1}-{P:2}_{TYPE}. v = {hole, fe, si, al, p, k2o, ore} raw cells */
+  function makeIdT(tpl, v) {
+    var fe0 = rnd(assay(v.fe), 0), hole = String(v.hole == null ? "" : v.hole).trim(), m = null, flag = "";
+    function type() {
+      if (m === null) { m = matType(fe0, rnd(assay(v.si), 1), rnd(assay(v.al), 1), v.ore); var pr = assay(v.p); flag = (pr !== "nd" && pr > 0.19 && m !== "OB") ? "P" : ""; }
+      return m + flag;
+    }
+    if (fe0 === 0 || fe0 === "nd") { if (/\{\s*TYPE\s*\}/i.test(tpl)) type(); return hole + flag; }   // no Fe assay -> hole number
+    return String(tpl).replace(TOKEN_RE, function (all, name, d) {
+      var k = name.toUpperCase();
+      if (k === "HOLE") return hole;
+      if (k === "TYPE") return type();
+      if (k === "ORE") { var o = String(v.ore == null ? "" : v.ore).trim().toUpperCase().replace(/\s*\+\s*/g, "+"); return o || "NA"; }
+      var t = TOKENS[k]; if (!t) return all;
+      return String(rnd(assay(v[t[0]]), d != null ? +d : t[1]));
+    });
+  }
+  function median(a) { var s = a.slice().sort(function (p, q) { return p - q; }); return s.length ? s[s.length >> 1] : 0; }
+  /* cfg = {headerRow, cols:{field:index}, idSource:'build'|'existing', template, maxDistKm} */
+  function readMapped(rows, cfg) {
+    var c = cfg.cols, pts = [], bad = [], skipped = 0, holeOnly = 0, build = cfg.idSource !== "existing";
+    var get = function (row, k) { return c[k] === undefined ? null : row[c[k]]; };
+    if (c.x === undefined || c.y === undefined) throw new Error("Choose the X and Y columns.");
+    if (build && c.hole === undefined) throw new Error("Choose the Hole No. column.");
+    if (!build && c.id === undefined) throw new Error("Choose the existing hole ID column.");
+    for (var r = cfg.headerRow + 1; r < rows.length; r++) {
+      var row = rows[r] || [];
+      var x = num(get(row, "x")), y = num(get(row, "y")), hole = get(row, "hole"), idc = get(row, "id");
+      var key = build ? hole : idc, keyEmpty = key == null || String(key).trim() === "";
+      if (!x && !y && keyEmpty) continue;                                   // blank row
+      if (keyEmpty) { skipped++; continue; }
+      var label = String(hole != null && String(hole).trim() !== "" ? hole : key).trim();
+      if (!x || !y) { skipped++; bad.push([label, "no X/Y"]); continue; }
+      if (x < 100000 || x > 900000 || y < 0 || y > 10000000) { skipped++; bad.push([label, "X/Y out of range (" + get(row, "x") + ", " + get(row, "y") + ")"]); continue; }
+      var v = { hole: hole, fe: get(row, "fe"), si: get(row, "si"), al: get(row, "al"), p: get(row, "p"), k2o: get(row, "k2o"), ore: get(row, "ore") };
+      var id = build ? makeIdT(cfg.template, v) : String(idc).trim();
+      if (build) { var fe0 = rnd(assay(v.fe), 0); if (fe0 === 0 || fe0 === "nd") holeOnly++; }
+      pts.push([id, x, y, v, label]);
+    }
+    // coordinates far from the rest (typing errors) are left out and listed
+    var maxD = (cfg.maxDistKm || 25) * 1000, out = [];
+    if (pts.length > 5) {
+      var mx = median(pts.map(function (p) { return p[1]; })), my = median(pts.map(function (p) { return p[2]; }));
+      pts = pts.filter(function (p) { var d = Math.sqrt(Math.pow(p[1] - mx, 2) + Math.pow(p[2] - my, 2)); if (d > maxD) { out.push([p[4], "about " + Math.round(d / 1000) + " km from the other holes (" + p[1] + ", " + p[2] + ")"]); return false; } return true; });
+    }
+    return { points: pts, skipped: skipped + out.length, holeOnly: holeOnly, bad: bad.concat(out) };
+  }
+
+  /* built-in site profiles; users edit, copy, export and import them in the app */
+  var PROFILES = {
+    "Noamundi": {
+      zone: 45, idSource: "auto", template: "{Fe:0}-{SiO2:1}-{Al2O3:1}-{P:2}_{TYPE}", extData: false, cols: {}, other: "#808080",
+      colours: [
+        { name: "Blue", color: "#0000ff", keys: "DR, DRP" }, { name: "Green", color: "#00ff00", keys: "W1, W1P" },
+        { name: "Cyan", color: "#00ffff", keys: "SG, SGP" }, { name: "Red", color: "#ff0000", keys: "HO, HOP" },
+        { name: "Pink", color: "#ff69b4", keys: "BHJ, OB, BHJP" }, { name: "Yellow", color: "#ffff00", keys: "W2, W2P" }]
+    },
+    "Khondbond": {
+      zone: 45, idSource: "auto", template: "{Fe:0}-{SiO2:1}-{Al2O3:1}-{K2O:2}_{ORE}", extData: true, cols: { ore: "qc" }, other: "#808080",
+      colours: [
+        { name: "HO", color: "#ff0000", keys: "HO" }, { name: "FO", color: "#0000ff", keys: "FO" },
+        { name: "LO", color: "#ffff00", keys: "LO" }, { name: "BHJ", color: "#ff69b4", keys: "BHJ, BHL" },
+        { name: "LT", color: "#ff8c00", keys: "LT" }, { name: "LHO", color: "#b30000", keys: "LHO" },
+        { name: "LFO", color: "#00ffff", keys: "LFO" }, { name: "Shale", color: "#a0522d", keys: "SHALE" }]
+    }
+  };
+
   function counts(points) {
     var c = {}; points.forEach(function (p) { var s = classify(p[0]); c[s] = (c[s] || 0) + 1; }); return c;
   }
 
-  return { prefixHrefs: prefixHrefs, latLonToUtm: latLonToUtm, findRawColumns: findRawColumns, readRawPoints: readRawPoints, makeId: makeId, matType: matType, xround: xround, ICONS: ICONS, CATEGORIES: CATEGORIES, GREY: GREY, classify: classify, utmToLatLon: utmToLatLon, colIdx: colIdx,
+  return { FIELDS: FIELDS, PROFILES: PROFILES, normH: normH, detectHeader: detectHeader, autoMap: autoMap, templateFields: templateFields, makeIdT: makeIdT, readMapped: readMapped, setColours: setColours, cssToKml: cssToKml, prefixHrefs: prefixHrefs, latLonToUtm: latLonToUtm, findRawColumns: findRawColumns, readRawPoints: readRawPoints, makeId: makeId, matType: matType, xround: xround, ICONS: ICONS, CATEGORIES: CATEGORIES, GREY: GREY, classify: classify, utmToLatLon: utmToLatLon, colIdx: colIdx,
            readPoints: readPoints, splitKml: splitKml, buildKml: buildKml, loadBase: loadBase, counts: counts };
 })();
 if (typeof module !== "undefined") module.exports = BH;
@@ -1383,7 +1574,7 @@ if (typeof module !== "undefined") module.exports = BH;
       img.onload = function () { done(null, tile); };
       img.onerror = function () {
         dz++;
-        if (dz > 8 || coords.z - dz < 1) { done(null, tile); return; }
+        if (dz > 8 || coords.z - dz < 1) { img.style.display = "none"; done(null, tile); return; }
         show(dz);
       };
       show(0);
@@ -1440,7 +1631,7 @@ if (typeof module !== "undefined") module.exports = BH;
   });
   var coord = new Coord(); map.addControl(coord);
   map.on("mousemove", function (e) {
-    var u = BH.latLonToUtm(e.latlng.lat, e.latlng.lng, 45);
+    var u = BH.latLonToUtm(e.latlng.lat, e.latlng.lng, zone());
     coord._d.textContent = "E " + u[0].toFixed(1) + "  N " + u[1].toFixed(1) + "   |   " + e.latlng.lat.toFixed(6) + ", " + e.latlng.lng.toFixed(6);
   });
 
@@ -1453,8 +1644,8 @@ if (typeof module !== "undefined") module.exports = BH;
   function drawLegend(c) {
     var h = "<b>Blasthole colour code</b>";
     BH.CATEGORIES.concat([BH.GREY]).forEach(function (k) {
-      var lbl = k[2].length ? k[2].join(" / ") : "Other / no assay";
-      h += '<div><span class="sw" style="background:' + k[4] + '"></span>' + k[3] + " — " + lbl + '<span class="cnt">' + (c ? (c[k[0]] || 0) : "–") + "</span></div>";
+      var lbl = k[2].length ? k[2].join(" / ") : "Other / no assay"; if (k[2].length && k[2].join(" / ").toUpperCase() === String(k[3]).toUpperCase()) lbl = "";
+      h += '<div><span class="sw" style="background:' + k[4] + '"></span>' + k[3] + (lbl ? " — " + lbl : "") + '<span class="cnt">' + (c ? (c[k[0]] || 0) : "–") + "</span></div>";
     });
     legend._d.innerHTML = h;
   }
@@ -1614,14 +1805,14 @@ if (typeof module !== "undefined") module.exports = BH;
   var HIDE = /^(styleUrl|styleHash|styleMap|stroke.*|fill.*|icon.*|label.*|visibility|timestamp|name|description)$/;
   map.on("click", function (e) {
     var f = layer.hit(e.containerPoint); if (!f) return;
-    var ll = f.t === "pt" ? L.latLng(f.ll[0], f.ll[1]) : e.latlng, u = BH.latLonToUtm(ll.lat, ll.lng, 45);
+    var ll = f.t === "pt" ? L.latLng(f.ll[0], f.ll[1]) : e.latlng, u = BH.latLonToUtm(ll.lat, ll.lng, zone());
     var h = '<div class="pp"><h4>' + esc(f.name || (f.t === "pt" ? "Point" : f.t === "ln" ? "Line" : "Polygon")) + "</h4>";
     var d = f.props && f.props.description;
     if (d) { if (typeof d === "object") d = d.value || ""; var txt = new DOMParser().parseFromString(String(d), "text/html").body.textContent; if (txt.trim()) h += '<div class="desc">' + esc(txt.trim()) + "</div>"; }
     h += "<table>";
     if (f.cat) h += "<tr><td>Category</td><td>" + esc(f.cat) + "</td></tr>";
     for (var key in (f.props || {})) if (!HIDE.test(key)) { var v = f.props[key]; if (v != null && typeof v !== "object") h += "<tr><td>" + esc(key) + "</td><td>" + esc(v) + "</td></tr>"; }
-    h += "<tr><td>" + (f.t === "pt" ? "" : "Clicked at ") + "UTM 45N</td><td>E " + u[0].toFixed(1) + ", N " + u[1].toFixed(1) + "</td></tr>";
+    h += "<tr><td>" + (f.t === "pt" ? "" : "Clicked at ") + "UTM " + zone() + "N</td><td>E " + u[0].toFixed(1) + ", N " + u[1].toFixed(1) + "</td></tr>";
     h += "<tr><td>Lat, Lon</td><td>" + ll.lat.toFixed(7) + ", " + ll.lng.toFixed(7) + "</td></tr></table></div>";
     L.popup({ maxWidth: 360 }).setLatLng(ll).setContent(h).openOn(map);
   });
@@ -1699,21 +1890,181 @@ if (typeof module !== "undefined") module.exports = BH;
     layer.redraw();
   }
 
+  /* ================================================================== SITE PROFILES
+     A profile = column names, hole ID format, colour code, UTM zone. Built-ins: Noamundi, Khondbond.
+     Users edit, copy, export and import them; everything is kept in this browser. */
+  var PKEY = "bh2kmz.profiles", SKEY = "bh2kmz.profile";
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  var profiles = {};
+  try { profiles = JSON.parse(localStorage.getItem(PKEY) || "{}") || {}; } catch (e) { profiles = {}; }
+  Object.keys(BH.PROFILES).forEach(function (n) { if (!profiles[n]) profiles[n] = clone(BH.PROFILES[n]); });
+  var cur = null;
+  try { cur = new URLSearchParams(location.search).get("profile"); } catch (e) {}
+  if (!cur || !profiles[cur]) { try { cur = localStorage.getItem(SKEY); } catch (e) {} }
+  if (!cur || !profiles[cur]) cur = "Noamundi";
+  function P() { return profiles[cur]; }
+  function saveProfiles() { try { localStorage.setItem(PKEY, JSON.stringify(profiles)); localStorage.setItem(SKEY, cur); } catch (e) {} }
+  function isBuiltIn(n) { return !!BH.PROFILES[n]; }
+  function renderProfSel() {
+    var s = $("prof"), names = Object.keys(profiles).sort(function (x, y) { return (isBuiltIn(y) - isBuiltIn(x)) || x.localeCompare(y); });
+    s.innerHTML = names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + (isBuiltIn(n) ? " (built-in)" : "") + "</option>"; }).join("");
+    s.value = cur;
+    $("profReset").style.display = isBuiltIn(cur) ? "" : "none"; $("profDel").style.display = isBuiltIn(cur) ? "none" : "";
+  }
+  function zone() { return +P().zone || 45; }
+  function applyProfile() {
+    var p = P();
+    $("zone").value = zone(); $("mode").value = p.idSource || "auto"; $("tpl").value = p.template || ""; $("extData").checked = !!p.extData;
+    $("ruleOther").value = p.other || "#808080"; $("zoneNote").textContent = "UTM " + zone() + "N";
+    BH.setColours(p.colours, p.other); renderRules();
+    if (state.rows) { remap(); } else { drawLegend(); }
+  }
+  $("prof").onchange = function () { cur = $("prof").value; saveProfiles(); renderProfSel(); applyProfile(); log("Profile: " + cur); };
+  $("profMore").onclick = function () { $("profMenu").hidden = !$("profMenu").hidden; };
+  $("profNew").onclick = function () {
+    var n = (prompt("Name for the new profile (e.g. Joda, Khondbond NOB):", cur === "Noamundi" ? "" : cur + " copy") || "").trim();
+    if (!n) return;
+    if (profiles[n] && !confirm('"' + n + '" already exists. Replace it?')) return;
+    if (isBuiltIn(n) && n !== cur) { alert('"' + n + '" is a built-in profile name; choose another name.'); return; }
+    profiles[n] = clone(P()); cur = n; saveProfiles(); renderProfSel(); log("Saved profile: " + n, "ok");
+  };
+  $("profReset").onclick = function () {
+    if (!confirm("Reset " + cur + " to its built-in settings?")) return;
+    profiles[cur] = clone(BH.PROFILES[cur]); saveProfiles(); applyProfile(); $("profMenu").hidden = true; log("Profile reset: " + cur);
+  };
+  $("profDel").onclick = function () {
+    if (isBuiltIn(cur) || !confirm('Delete profile "' + cur + '"?')) return;
+    delete profiles[cur]; cur = "Noamundi"; saveProfiles(); renderProfSel(); applyProfile(); $("profMenu").hidden = true;
+  };
+  $("profExp").onclick = function () {
+    var blob = new Blob([JSON.stringify({ bh2kmzProfile: 1, name: cur, profile: P() }, null, 2)], { type: "application/json" });
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "BH2KMZ_profile_" + cur.replace(/[^\w\-]+/g, "_") + ".json";
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); $("profMenu").hidden = true;
+  };
+  $("profImp").onclick = function () { $("profFile").click(); };
+  $("profFile").onchange = function (e) {
+    var f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    f.text().then(function (txt) {
+      var o = JSON.parse(txt), p = o && o.profile;
+      if (!o || !o.bh2kmzProfile || !p || !p.template || !Array.isArray(p.colours)) throw new Error("not a BH2KMZ profile file");
+      var n = String(o.name || f.name.replace(/\.json$/i, "")).trim();
+      if (isBuiltIn(n)) n += " (imported)";
+      if (profiles[n] && !confirm('"' + n + '" already exists. Replace it?')) return;
+      profiles[n] = p; cur = n; saveProfiles(); renderProfSel(); applyProfile(); $("profMenu").hidden = true; log("Imported profile: " + n, "ok");
+    }).catch(function (err) { alert("Could not import: " + err.message); });
+  };
+
+  /* ---- columns ---- */
+  function header() { return (state.rows && state.rows[state.hdr]) || []; }
+  function remap() { state.cols = BH.autoMap(header(), P().cols); renderCols(); parsePoints(); }
+  function renderCols() {
+    var h = header(), opts = '<option value="">— not used —</option>';
+    for (var c = 0; c < Math.max(h.length, 1); c++) {
+      var name = h[c] == null || String(h[c]).trim() === "" ? "" : String(h[c]).replace(/\s+/g, " ").trim();
+      opts += '<option value="' + c + '">' + colName(c) + (name ? " · " + esc(name) : "") + "</option>";
+    }
+    var need = BH.templateFields(P().template), build = buildMode();
+    $("cols").innerHTML = BH.FIELDS.map(function (f) {
+      var req = f[2] || (build && need[f[0]] && f[0] !== "hole") || (!build && f[0] === "id");
+      return '<label for="col_' + f[0] + '">' + f[1] + (req ? " <b>*</b>" : "") + '</label><select id="col_' + f[0] + '" data-k="' + f[0] + '">' + opts + "</select>";
+    }).join("");
+    BH.FIELDS.forEach(function (f) {
+      var s = $("col_" + f[0]), k = f[0], req = f[2] || (build && need[k]) || (!build && k === "id");
+      s.value = state.cols[k] === undefined ? "" : String(state.cols[k]);
+      s.classList.toggle("miss", !!req && state.cols[k] === undefined);
+      s.onchange = function () {
+        if (s.value === "") { delete state.cols[k]; P().cols[k] = "-"; }
+        else { state.cols[k] = +s.value; P().cols[k] = BH.normH(header()[+s.value]) || "-"; }
+        saveProfiles(); renderCols(); parsePoints();
+      };
+    });
+  }
+  function buildMode() {
+    var md = $("mode").value;
+    return md === "build" || (md === "auto" && (state.cols.fe !== undefined || state.cols.id === undefined));
+  }
+  $("hdr").onchange = function () { state.hdr = Math.max(0, (+$("hdr").value || 1) - 1); remap(); };
+  $("zone").onchange = function () { var z = Math.round(+$("zone").value); if (z >= 1 && z <= 60) { P().zone = z; saveProfiles(); $("zoneNote").textContent = "UTM " + z + "N"; parsePoints(); } };
+  $("mode").onchange = function () { P().idSource = $("mode").value; saveProfiles(); renderCols(); parsePoints(); };
+  $("extData").onchange = function () { P().extData = $("extData").checked; saveProfiles(); };
+  var tplT = 0;
+  $("tpl").oninput = function () { clearTimeout(tplT); tplT = setTimeout(function () { P().template = $("tpl").value; saveProfiles(); renderCols(); parsePoints(); }, 350); };
+  $("toks").innerHTML = ["{Fe:0}", "{SiO2:1}", "{Al2O3:1}", "{P:2}", "{K2O:2}", "{ORE}", "{TYPE}", "{HOLE}", "-", "_"].map(function (t) { return "<button type=button>" + t + "</button>"; }).join("");
+  $("toks").onclick = function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    var i = $("tpl"), s = i.selectionStart == null ? i.value.length : i.selectionStart, en = i.selectionEnd == null ? s : i.selectionEnd;
+    i.value = i.value.slice(0, s) + b.textContent + i.value.slice(en); i.focus(); i.selectionStart = i.selectionEnd = s + b.textContent.length; i.oninput();
+  };
+  function tplPreview(points) {
+    var w = [], need = BH.templateFields(P().template), lab = {}; BH.FIELDS.forEach(function (f) { lab[f[0]] = f[1]; });
+    if (buildMode()) {
+      Object.keys(need).forEach(function (k) {
+        if (k.charAt(0) === "?") w.push("Unknown code {" + k.slice(1) + "}");
+        else if (state.cols && state.cols[k] === undefined && k !== "hole") w.push((lab[k] || k) + " column not chosen (counted as 0)");
+      });
+      if (!/\{/.test(P().template)) w.push("The format has no codes");
+    }
+    var ex = (points || []).filter(function (p) { return p[0].indexOf("_") >= 0 || buildMode() === false; }).slice(0, 3).map(function (p) { return esc(p[0]); });
+    $("tplPrev").innerHTML = (ex.length ? "e.g. " + ex.join("  ·  ") : "") + (w.length ? '<div class="w">⚠ ' + w.map(esc).join("<br>⚠ ") + "</div>" : "");
+  }
+
+  /* ---- colour code ---- */
+  var PALETTE = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#46f0f0", "#f032e6", "#bcf60c", "#008080", "#9a6324", "#800000", "#808000", "#000075", "#fabebe", "#aaffc3", "#ffd8b1"];
+  function catName(id) { var k = BH.CATEGORIES.concat([BH.GREY]).find(function (c) { return c[0] === id; }); return k ? (k[2].length ? k[3] + " (" + k[2].join("/") + ")" : "Other / no assay") : ""; }
+  function catCss(id) { var k = BH.CATEGORIES.concat([BH.GREY]).find(function (c) { return c[0] === id; }); return k ? k[4] : BH.GREY[4]; }
+  function coloursChanged() {
+    BH.setColours(P().colours, P().other); saveProfiles();
+    var cnt = BH.counts(state.points || []);
+    gen.pts.features.forEach(function (f) { var c = BH.classify(f.name); f.c = catCss(c); f.cat = catName(c); });
+    drawLegend(state.points ? cnt : null); renderRuleCounts(cnt); layer.redraw();
+  }
+  function renderRules() {
+    var box = $("rules");
+    box.innerHTML = P().colours.map(function (r, i) {
+      return '<div class="rule" data-i="' + i + '"><input type="color" value="' + esc(r.color) + '" title="Colour"><input type="text" class="rn" value="' + esc(r.name || "") + '" placeholder="Name" title="Legend name">' +
+        '<input type="text" class="rk" value="' + esc(r.keys || "") + '" placeholder="Codes, e.g. HO, HOP" title="ID codes for this colour"><span class="n"></span><button title="Remove">✕</button></div>';
+    }).join("");
+    box.querySelectorAll(".rule").forEach(function (row) {
+      var i = +row.dataset.i, r = P().colours[i];
+      row.querySelector("input[type=color]").oninput = function (e) { r.color = e.target.value; coloursChanged(); };
+      row.querySelector(".rn").onchange = function (e) { r.name = e.target.value.trim(); coloursChanged(); };
+      row.querySelector(".rk").onchange = function (e) { r.keys = e.target.value; coloursChanged(); };
+      row.querySelector("button").onclick = function () { P().colours.splice(i, 1); renderRules(); coloursChanged(); };
+    });
+    renderRuleCounts(state.points ? BH.counts(state.points) : null);
+  }
+  function renderRuleCounts(cnt) {
+    document.querySelectorAll("#rules .rule").forEach(function (row, i) { var c = BH.CATEGORIES[i]; row.querySelector(".n").textContent = cnt && c ? (cnt[c[0]] || 0) : ""; });
+  }
+  $("ruleAdd").onclick = function () { var used = P().colours.map(function (r) { return r.color; }); P().colours.push({ name: "", color: PALETTE.find(function (c) { return used.indexOf(c) < 0; }) || "#ffffff", keys: "" }); renderRules(); coloursChanged(); };
+  $("ruleOther").oninput = function () { P().other = $("ruleOther").value; coloursChanged(); };
+  $("ruleFill").onclick = function () {
+    var found = {}, used = P().colours.map(function (r) { return r.color; });
+    (state.points || []).forEach(function (p) {
+      var id = p[0], u = id.lastIndexOf("_"); if (u < 0 || BH.classify(id) !== BH.GREY[0]) return;
+      var tok = id.slice(u + 1).trim().toUpperCase(); if (tok && tok !== "NA") { tok = tok.split("+")[0]; found[tok] = (found[tok] || 0) + 1; }
+    });
+    var ks = Object.keys(found).sort(function (x, y) { return found[y] - found[x]; });
+    if (!ks.length) { log("Every code in the data already has a colour"); return; }
+    ks.forEach(function (k) { var c = PALETTE.find(function (x) { return used.indexOf(x) < 0; }) || "#ffffff"; used.push(c); P().colours.push({ name: k, color: c, keys: k }); });
+    renderRules(); coloursChanged(); log("Added colours for: " + ks.join(", "), "ok");
+  };
+
+  /* ---- Excel ---- */
   function loadExcel(f) {
     $("fnX").textContent = f.name + " — reading…";
     readBuf(f).then(function (buf) {
       state.buf = buf;
       var names = XLSX.read(buf, { type: "array", bookSheets: true }).SheetNames;
       var s = $("sheet"); s.innerHTML = ""; names.forEach(function (n) { var o = document.createElement("option"); o.textContent = n; s.appendChild(o); });
-      s.value = names.indexOf("Blasted Inventory") >= 0 ? "Blasted Inventory" : names[0]; s.disabled = false;
+      var pref = [P().sheet, "Blasted Inventory", "ALL-Data", "ALL-DATA"].find(function (n) { return n && names.indexOf(n) >= 0; });
+      s.value = pref || names[0]; s.disabled = false;
       $("fnX").textContent = f.name; log("Loaded " + f.name + " (" + names.length + " sheets)");
       loadSheet();
     }).catch(function (e) { $("fnX").textContent = "Could not read file"; log("✘ " + e.message, "err"); });
   }
   wireDrop("dropX", "fileX", function (fs) { loadExcel(fs[0]); });
-  $("sheet").addEventListener("change", loadSheet);
-  $("mode").addEventListener("change", parsePoints);
-  ["cx", "cy", "cid", "hdr"].forEach(function (id) { $(id).addEventListener("change", parsePoints); });
+  $("sheet").addEventListener("change", function () { P().sheet = $("sheet").value; saveProfiles(); loadSheet(); });
 
   function loadSheet() {
     var sn = $("sheet").value;
@@ -1721,41 +2072,39 @@ if (typeof module !== "undefined") module.exports = BH;
       try {
         var wb = XLSX.read(state.buf, { type: "array", sheets: [sn] });
         state.rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: null });
-        fitted.gen = false; parsePoints();
+        var h = BH.detectHeader(state.rows); state.hdr = h < 0 ? 0 : h; $("hdr").value = state.hdr + 1;
+        if (h < 0) log("Column names not recognised — choose the columns below", "err");
+        fitted.gen = false; remap();
       } catch (e) { log("✘ " + e.message, "err"); }
     }, 10);
   }
-  var CATNAME = {}; BH.CATEGORIES.concat([BH.GREY]).forEach(function (k) { CATNAME[k[0]] = k[3] + (k[2].length ? " (" + k[2].join("/") + ")" : " (other)"); });
-  var CATCSS = {}; BH.CATEGORIES.concat([BH.GREY]).forEach(function (k) { CATCSS[k[0]] = k[4]; });
 
   function parsePoints() {
     if (!state.rows) return;
-    var md = $("mode").value, raw = BH.findRawColumns(state.rows), use = md === "raw" || (md === "auto" && raw);
-    $("colBox").style.display = use ? "none" : "";
+    var build = buildMode();
+    $("tplBox").style.display = build ? "" : "none";
     try {
-      var r, info;
-      if (use) {
-        r = BH.readRawPoints(state.rows); var c = r.cols;
-        info = "Building IDs from raw columns — Hole " + colName(c.hole) + ", X " + colName(c.x) + ", Y " + colName(c.y) +
-          ", Ore Type " + (c.ore !== undefined ? colName(c.ore) : "(none)") + ", Fe " + colName(c.fe) + ", SiO2 " + colName(c.si) +
-          ", Al2O3 " + colName(c.al) + ", P " + colName(c.p) + " (header row " + (r.headerRow + 1) + ")";
-      } else {
-        r = BH.readPoints(state.rows, $("cx").value, $("cy").value, $("cid").value, parseInt($("hdr").value || "0", 10));
-        info = "Using existing ID column " + $("cid").value.toUpperCase() + (md === "auto" ? " (raw assay headers not found)" : "");
-      }
-      $("modeInfo").textContent = info;
+      var r = BH.readMapped(state.rows, { headerRow: state.hdr, cols: state.cols, idSource: build ? "build" : "existing", template: P().template, maxDistKm: P().maxDistKm || 25 });
+      $("modeInfo").textContent = (build ? "Hole IDs built from the assay columns" : "Using the existing hole ID column " + colName(state.cols.id)) + ", rows from " + (state.hdr + 2) + " · UTM " + zone() + "N";
       state.points = r.points;
-      log("Sheet '" + $("sheet").value + "': " + r.points.length + " points" + (r.skipped ? ", " + r.skipped + " rows skipped (missing/invalid X, Y or hole no.)" : "") +
+      log("Sheet '" + $("sheet").value + "': " + r.points.length + " points" + (r.skipped ? ", " + r.skipped + " rows left out" : "") +
         (r.holeOnly ? ", " + r.holeOnly + " without Fe assay (hole no., grey)" : ""), r.points.length ? "ok" : "err");
-      drawLegend(BH.counts(r.points));
+      if (r.bad.length) {
+        log("Left out (check these rows): " + r.bad.slice(0, 12).map(function (b) { return b[0] + " – " + b[1]; }).join("; ") + (r.bad.length > 12 ? "; … and " + (r.bad.length - 12) + " more" : ""), "err");
+      }
+      var z = zone(), cnt = BH.counts(r.points);
+      drawLegend(cnt); renderRuleCounts(cnt); tplPreview(r.points);
       gen.pts.features = r.points.map(function (p) {
-        var ll = BH.utmToLatLon(p[1], p[2], 45, true), cat = BH.classify(p[0]), a = P0(ll[0], ll[1]);
-        return { t: "pt", ll: ll, parts: [new Float64Array(a)], c: CATCSS[cat], s: "pin", sc: 1, ls: 1, lc: "#ffffff", name: p[0], cat: CATNAME[cat], props: { E: p[1].toFixed(1), N: p[2].toFixed(1) } };
+        var ll = BH.utmToLatLon(p[1], p[2], z, true), cat = BH.classify(p[0]), a = P0(ll[0], ll[1]), v = p[3] || {}, props = { "Hole No.": p[4], E: p[1].toFixed(1), N: p[2].toFixed(1) };
+        [["Fe", "fe"], ["SiO2", "si"], ["Al2O3", "al"], ["P", "p"], ["K2O", "k2o"], ["Ore type", "ore"]].forEach(function (k) { if (v[k[1]] != null && String(v[k[1]]).trim() !== "") props[k[0]] = v[k[1]]; });
+        return { t: "pt", ll: ll, parts: [new Float64Array(a)], c: catCss(cat), s: "pin", sc: 1, ls: 1, lc: "#ffffff", name: p[0], cat: catName(cat), props: props };
       });
-    } catch (e) { state.points = null; gen.pts.features = []; $("modeInfo").textContent = ""; log("✘ " + e.message, "err"); }
+    } catch (e) { state.points = null; gen.pts.features = []; $("modeInfo").textContent = ""; tplPreview(null); log("✘ " + e.message, "err"); }
     $("go").disabled = !(state.points && state.points.length);
     styleGen(); refreshGroups(); fitData(true);
   }
+  state.cols = {}; state.hdr = 0;
+  renderProfSel(); applyProfile();
 
   /* small IndexedDB key-value store: remembers the last base string between visits */
   function idb() {
@@ -1869,7 +2218,7 @@ if (typeof module !== "undefined") module.exports = BH;
     if ($("useDrone").checked && !state.drone) log("Note: 'Include drone image' is ticked but no drone KMZ loaded — exporting without it");
     if (useDrone && fmt() === "kml") { log("Note: a drone image needs KMZ format (images travel inside the KMZ) — switched to KMZ"); document.querySelector("input[name=fmt][value=kmz]").checked = true; refreshName(); }
     var name = outName(), kml = BH.buildKml(state.points, name, useBase ? state.base.split : null,
-      { icon: iconKey(), scale: +$("isz").value, labelScale: +$("lsz").value, drone: useDrone ? state.drone.split : null });
+      { zone: zone(), extData: $("extData").checked, icon: iconKey(), scale: +$("isz").value, labelScale: +$("lsz").value, drone: useDrone ? state.drone.split : null });
     $("go").disabled = true;
     var p;
     if (fmt() === "kmz") {
